@@ -1,0 +1,14 @@
+flowchart LR
+    classDef step fill:#E2E8F0,stroke:#333,stroke-width:2px,color:#000;
+    classDef highlight fill:#4285F4,stroke:#333,stroke-width:2px,color:#fff;
+    
+    Upload["📁 Upload Local Dataset<br>or Search Kaggle"]:::step
+    Profile["📊 Dataset Profiling<br>(Dataset Agent)"]:::highlight
+    EDA["📈 Exploratory Data Analysis<br>(EDA Agent)"]:::highlight
+    ML["🤖 Machine Learning Strategy<br>(ML Advisor Agent)"]:::highlight
+    Export["📑 Export Report<br>& Insights"]:::step
+    
+    Upload --> Profile
+    Profile --> EDA
+    EDA --> ML
+    ML --> Export

@@ -1,0 +1,50 @@
+flowchart TD
+    %% Define styles
+    classDef user fill:#f9f9f9,stroke:#333,stroke-width:2px;
+    classDef ui fill:#FF4B4B,stroke:#333,stroke-width:2px,color:#fff;
+    classDef orchestrator fill:#4285F4,stroke:#333,stroke-width:2px,color:#fff;
+    classDef agent fill:#34A853,stroke:#333,stroke-width:2px,color:#fff;
+    classDef mcp fill:#FBBC05,stroke:#333,stroke-width:2px,color:#333;
+    classDef tool fill:#EA4335,stroke:#333,stroke-width:2px,color:#fff;
+    classDef api fill:#673AB7,stroke:#333,stroke-width:2px,color:#fff;
+
+    %% Nodes
+    User(("🧑‍💻 User")):::user
+    UI["💻 Streamlit UI"]:::ui
+    CA["🧠 Coordinator Agent<br/>(Google ADK)"]:::orchestrator
+    
+    subgraph Specialist Agents
+        DA["Dataset Agent"]:::agent
+        EA["EDA Agent"]:::agent
+        MA["ML Advisor Agent"]:::agent
+    end
+    
+    MCP["🔌 MCP Server"]:::mcp
+    
+    subgraph MCP Tools
+        DPT["Dataset Profile Tool"]:::tool
+        VT["Visualization Tool"]:::tool
+        MLT["ML Recommendation Tool"]:::tool
+    end
+    
+    Gemini["✨ Gemini API"]:::api
+
+    %% Connections
+    User -->|Interacts with| UI
+    UI -->|Sends requests| CA
+    
+    CA -->|Delegates to| DA
+    CA -->|Delegates to| EA
+    CA -->|Delegates to| MA
+    
+    DA -->|Requests Tool Execution| MCP
+    EA -->|Requests Tool Execution| MCP
+    MA -->|Requests Tool Execution| MCP
+    
+    MCP -->|Exposes| DPT
+    MCP -->|Exposes| VT
+    MCP -->|Exposes| MLT
+    
+    DPT -->|Powered by / Calls| Gemini
+    VT -->|Powered by / Calls| Gemini
+    MLT -->|Powered by / Calls| Gemini
