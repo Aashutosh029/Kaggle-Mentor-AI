@@ -298,7 +298,7 @@ def main():
                 render_empty_state("No Export Available", "Complete the analysis before exporting reports.")
             else:
                 selected_csv = st.session_state.get("selected_csv_path", "dataset.csv")
-                render_export_page(structured_analysis, eda_results, ml_recommendations, selected_csv, context_obj)
+                render_export_page(selected_csv, context_obj)
             
         elif selected_nav == "Settings":
             render_settings()

@@ -9,6 +9,9 @@
 
 *An AI-powered mentoring assistant for Kaggle competitions, leveraging a robust Multi-Agent architecture via the Google ADK and SQLite Session persistence.*
 
+### 📺 Watch the Demo
+[![Kaggle Mentor AI Demo](https://img.youtube.com/vi/KPF4x_JqTw0/0.jpg)](https://youtu.be/KPF4x_JqTw0)
+
 </div>
 
 ---

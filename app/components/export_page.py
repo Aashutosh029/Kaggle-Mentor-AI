@@ -8,12 +8,42 @@ from report.export_manager import ExportManager
 from app.components.navigation import render_page_header, render_prev_next
 from app.components.ui_helpers import render_ai_response
 
-def _generate_markdown_report(dataset_info, eda_findings, ml_recommendations, context_obj=None):
+def _generate_markdown_report(context_obj=None):
     """Generates the Markdown string representation of the full report."""
     rg = ReportGenerator()
-    return rg.generate_report(context_obj)
     
-def render_export_page(dataset_info, eda_findings, ml_recommendations, selected_csv_path, context_obj=None):
+    # Extract AI explanations from session state
+    dataset_explanation = st.session_state.get("dataset_explanation", "")
+    ml_summary = st.session_state.get("ml_summary_md", "")
+    df = st.session_state.get("df", None)
+    
+    return rg.generate_report(
+        context_obj=context_obj,
+        dataset_explanation=dataset_explanation,
+        ml_summary=ml_summary,
+        df=df
+    )
+    
+def validate_context(context_obj):
+    if not context_obj:
+        return False, "AnalysisContext is missing. Complete the analysis before exporting."
+    if not context_obj.dataset_profile:
+        return False, "Dataset Summary is missing."
+    if not context_obj.eda_results:
+        return False, "EDA results are missing."
+    if not context_obj.ml_results or not context_obj.recommendations:
+        return False, "ML Advisor recommendations are missing."
+    if "df" not in st.session_state or st.session_state["df"] is None:
+        return False, "Dataset (Dataframe for Visualizations) is missing."
+        
+    # Check for AI insights
+    eda = context_obj.eda_results
+    if not (eda.get("findings") or eda.get("correlation_insights") or eda.get("text_insights") or eda.get("image_insights") or eda.get("time_series_insights") or eda.get("final_interpretation")):
+        return False, "AI Insights are missing."
+        
+    return True, ""
+
+def render_export_page(selected_csv_path, context_obj=None):
     """
     Renders the Export Results page, allowing users to generate Markdown, PDF, HTML, CSV, and Notebook exports.
     """
@@ -23,11 +53,24 @@ def render_export_page(dataset_info, eda_findings, ml_recommendations, selected_
         breadcrumb="Dashboard > Export"
     )
     
+    is_valid, error_msg = validate_context(context_obj)
+    
+    if not is_valid:
+        st.warning(f"⚠️ Cannot export: {error_msg}")
+        st.info("Please ensure you have completed the Dataset Profiling, EDA, and ML Advisor steps.")
+        render_prev_next("ML Advisor", None)
+        return
+    
     export_manager = ExportManager(export_dir="exports")
     
     # Pre-generate markdown text for preview
-    md_content = _generate_markdown_report(dataset_info, eda_findings, ml_recommendations, context_obj)
-    
+    try:
+        md_content = _generate_markdown_report(context_obj)
+    except Exception as e:
+        st.error(f"Failed to generate report preview: {str(e)}")
+        render_prev_next("ML Advisor", None)
+        return
+        
     # 1. AI Assistant Explanation
     render_ai_response(
         "I have compiled all the insights from profiling, data quality analysis, visualizations, and ML strategy into a comprehensive technical report. You can preview the structure below and export it to PDF, Markdown, or an executable Jupyter Notebook for your Kaggle competition.", 
@@ -82,7 +125,7 @@ def render_export_page(dataset_info, eda_findings, ml_recommendations, selected_
                     pdf_path = pe.export(md_content, f"report_{export_manager.get_export_path('x','x').split('_')[-1].split('.')[0]}.pdf")
                     st.success(f"✅ Saved to `{pdf_path}`")
             except Exception as e:
-                st.error(f"Failed to generate PDF. Make sure wkhtmltopdf is installed. Reason: {str(e)}")
+                st.error(f"Failed to generate PDF. Reason: {str(e)}")
                 
     with col3:
         st.markdown(
@@ -94,49 +137,41 @@ def render_export_page(dataset_info, eda_findings, ml_recommendations, selected_
             """, unsafe_allow_html=True
         )
         if st.button("Download .IPYNB", use_container_width=True, key="btn_export_notebook"):
-            if not eda_findings or not ml_recommendations:
-                st.warning("Notebook export requires completed EDA and ML Strategy analysis.")
-            else:
-                try:
-                    with st.spinner("Generating Notebook and bundling dataset..."):
-                        # First, ensure the dataset is copied to the exports folder
-                        import shutil
-                        csv_basename = "dataset.csv"
-                        if selected_csv_path and os.path.exists(selected_csv_path):
-                            csv_basename = os.path.basename(selected_csv_path)
-                            dest_csv_path = os.path.join(export_manager.export_dir, csv_basename)
-                            shutil.copy(selected_csv_path, dest_csv_path)
-                        elif "df" in st.session_state and st.session_state["df"] is not None:
-                            # Fallback to saving the current DF state
-                            dest_csv_path = os.path.join(export_manager.export_dir, csv_basename)
-                            st.session_state["df"].to_csv(dest_csv_path, index=False)
-                            
-                        ng = NotebookGenerator(output_dir="exports")
+            try:
+                with st.spinner("Generating Notebook and bundling dataset..."):
+                    # First, ensure the dataset is copied to the exports folder
+                    import shutil
+                    csv_basename = "dataset.csv"
+                    if selected_csv_path and os.path.exists(selected_csv_path):
+                        csv_basename = os.path.basename(selected_csv_path)
+                        dest_csv_path = os.path.join(export_manager.export_dir, csv_basename)
+                        shutil.copy(selected_csv_path, dest_csv_path)
+                    elif "df" in st.session_state and st.session_state["df"] is not None:
+                        # Fallback to saving the current DF state
+                        dest_csv_path = os.path.join(export_manager.export_dir, csv_basename)
+                        st.session_state["df"].to_csv(dest_csv_path, index=False)
                         
-                        # Ensure recommendations is at least an empty dict
-                        if context_obj and not context_obj.recommendations:
-                            context_obj.recommendations = {"algorithms": []}
-                            
-                        target_col = "Unknown"
-                        analysis_res = st.session_state.get("analysis_results", {})
-                        ml_rec = analysis_res.get("MLAdvisorAgent", {})
-                        if isinstance(ml_rec, dict):
-                            target_col = ml_rec.get("target_column", "Unknown")
-                            
-                        nb_path = ng.generate_notebook(
-                            dataset_path=csv_basename,
-                            target_column=target_col,
-                            eda_insights=eda_findings,
-                            ml_recommendations=ml_recommendations,
-                            filename="analysis_notebook.ipynb",
-                            context_obj=context_obj
-                        )
-                        
-                        st.success(f"✅ Saved Notebook to `{nb_path}` and bundled dataset `{csv_basename}`.")
-                except Exception as e:
-                    import logging
-                    logging.error(f"Failed to generate notebook: {e}", exc_info=True)
-                    st.error("Unable to generate notebook. Please complete all analysis stages or check the application logs.")
+                    ng = NotebookGenerator(output_dir="exports")
+                    
+                    target_col = context_obj.ml_results.get("target_column", "Unknown")
+                    dataset_explanation = st.session_state.get("dataset_explanation", "")
+                    ml_summary = st.session_state.get("ml_summary_md", "")
+
+                    nb_path = ng.generate_notebook(
+                        dataset_path=csv_basename,
+                        context_obj=context_obj,
+                        dataset_explanation=dataset_explanation,
+                        ml_summary=ml_summary,
+                        filename="analysis_notebook.ipynb",
+                        df=st.session_state.get("df")
+                    )
+                    
+                    st.success(f"✅ Saved Notebook to `{nb_path}` and bundled dataset `{csv_basename}`.")
+            except Exception as e:
+                import logging
+                logging.error(f"Failed to generate notebook: {e}", exc_info=True)
+                st.error(f"Unable to generate notebook. Reason: {e}")
 
     st.markdown("<br>", unsafe_allow_html=True)
     render_prev_next("ML Advisor", None)
+

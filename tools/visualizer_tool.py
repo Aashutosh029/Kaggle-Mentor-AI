@@ -376,3 +376,95 @@ def plot_datetime_trends(df: pd.DataFrame, datetime_cols: List[str]) -> Optional
     except Exception as e:
         logger.error(f"Error plotting datetime trends: {e}")
         return None
+
+@st.cache_data(show_spinner=False, ttl=3600)
+def plot_message_length_distribution(df: pd.DataFrame, text_col: str, target_col: str = None) -> Optional[Any]:
+    try:
+        if df is None or df.empty or text_col not in df.columns:
+            return None
+        
+        lengths = df[text_col].dropna().astype(str).apply(len)
+        plot_df = pd.DataFrame({'Length': lengths})
+        
+        if target_col and target_col in df.columns and df[target_col].nunique() <= 10:
+            plot_df[target_col] = df[target_col].loc[lengths.index]
+            fig = px.histogram(plot_df, x='Length', color=target_col, marginal="box",
+                               title=f"Message Length Distribution by {target_col}",
+                               opacity=0.7, barmode='overlay')
+        else:
+            fig = px.histogram(plot_df, x='Length', marginal="box",
+                               title="Message Length Distribution")
+            
+        fig.update_layout(xaxis_title="Message Length (Characters)", yaxis_title="Count")
+        return fig
+    except Exception as e:
+        logger.error(f"Error plotting message length: {e}")
+        return None
+
+@st.cache_data(show_spinner=False, ttl=3600)
+def plot_top_words(df: pd.DataFrame, text_col: str, top_n: int = 20) -> Optional[Any]:
+    try:
+        from collections import Counter
+        import re
+        
+        if df is None or df.empty or text_col not in df.columns:
+            return None
+            
+        text_data = df[text_col].dropna().astype(str).str.lower()
+        all_text = " ".join(text_data.tolist())
+        words = re.findall(r'\b[a-z]{3,}\b', all_text)
+        
+        stopwords = {'the', 'and', 'is', 'in', 'to', 'of', 'it', 'that', 'for', 'on', 'with', 'as', 'this', 'was', 'at', 'by', 'an', 'be', 'from', 'or', 'are', 'not', 'have', 'but', 'which', 'you'}
+        filtered_words = [w for w in words if w not in stopwords]
+        
+        word_counts = Counter(filtered_words).most_common(top_n)
+        if not word_counts:
+            return None
+            
+        words_df = pd.DataFrame(word_counts, columns=['Word', 'Frequency'])
+        
+        fig = px.bar(words_df, x='Frequency', y='Word', orientation='h',
+                     title=f"Top {top_n} Most Frequent Words",
+                     color='Frequency', color_continuous_scale='Viridis')
+        fig.update_layout(yaxis={'categoryorder':'total ascending'})
+        return fig
+    except Exception as e:
+        logger.error(f"Error plotting top words: {e}")
+        return None
+
+@st.cache_data(show_spinner=False, ttl=3600)
+def plot_word_cloud(df: pd.DataFrame, text_col: str) -> Optional[Any]:
+    try:
+        from wordcloud import WordCloud
+        import matplotlib.pyplot as plt
+        import io
+        from PIL import Image
+        
+        if df is None or df.empty or text_col not in df.columns:
+            return None
+            
+        text_data = " ".join(df[text_col].dropna().astype(str).tolist())
+        if not text_data.strip():
+            return None
+            
+        wc = WordCloud(width=800, height=400, background_color='white', max_words=100).generate(text_data)
+        
+        plt.figure(figsize=(10, 5))
+        plt.imshow(wc, interpolation='bilinear')
+        plt.axis('off')
+        
+        buf = io.BytesIO()
+        plt.savefig(buf, format='png', bbox_inches='tight', pad_inches=0)
+        plt.close()
+        buf.seek(0)
+        img = Image.open(buf)
+        
+        fig = px.imshow(img, title="Word Cloud")
+        fig.update_xaxes(showticklabels=False).update_yaxes(showticklabels=False)
+        return fig
+    except ImportError:
+        logger.warning("wordcloud library not installed. Skipping word cloud generation.")
+        return None
+    except Exception as e:
+        logger.error(f"Error plotting word cloud: {e}")
+        return None
